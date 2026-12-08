@@ -13,7 +13,7 @@ export type LimitWindow = { usedPct: number; resetsAt: number | null };
 export type ProviderLimits = {
   /** When the reading was taken: Codex and Copilot only log their limits with a request. */
   capturedAt: number | null;
-  /** Codex: asked live (`codex app-server`) rather than read from its last request. */
+  /** Asked live (`codex app-server`, Copilot CLI's headless server) rather than read from the last request. */
   live?: boolean;
   plan?: string | null;
   fiveHour?: LimitWindow | null;

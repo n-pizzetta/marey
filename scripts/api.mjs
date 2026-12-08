@@ -20,6 +20,7 @@ import { focusSession } from "./focus-terminal.mjs";
 import { buildRecommendations } from "./recommendations.mjs";
 import { codexLimits, copilotLimits } from "./provider-limits.mjs";
 import { readCodexLiveLimits } from "./codex-live-limits.mjs";
+import { readCopilotLiveQuota } from "./copilot-live-limits.mjs";
 import { buildAgentContext } from "./agent-context.mjs";
 
 // Honors CLAUDE_CONFIG_DIR, like Claude Code.
@@ -71,24 +72,40 @@ const cache = {
 const agentContextCache = new Map();
 const AGENT_CONTEXT_TTL_MS = 30_000;
 
-/** Codex's limits asked live (codex-live-limits.mjs): once a minute while the dashboard polls them. */
-const codexLive = { reading: null, nextAt: 0, pending: false };
-const CODEX_LIVE_EVERY_MS = 60_000;
-const CODEX_LIVE_RETRY_MS = 10 * 60_000;
-
 /**
- * Refreshes Codex's live limits in the background; /api/limits answers with what it holds. Only
- * once its rollouts have logged limits: signed in with a ChatGPT plan, the only kind that has them.
+ * Codex's limits and Copilot CLI's quota asked live (codex-live-limits.mjs, copilot-live-limits.mjs):
+ * once a minute while the dashboard polls them, 10 minutes after a failure.
  */
-function refreshCodexLive(now) {
-  if (codexLive.pending || now < codexLive.nextAt || !cache.readings.codex) return;
-  codexLive.pending = true;
-  readCodexLiveLimits({ version: VERSION }).then((reading) => {
-    if (reading) codexLive.reading = reading;
-    codexLive.nextAt = Date.now() + (reading ? CODEX_LIVE_EVERY_MS : CODEX_LIVE_RETRY_MS);
-    codexLive.pending = false;
+const codexLive = { reading: null, nextAt: 0, pending: false };
+const copilotLive = { reading: null, nextAt: 0, pending: false };
+const LIVE_EVERY_MS = 60_000;
+const LIVE_RETRY_MS = 10 * 60_000;
+
+/** Asks in the background; /api/limits answers with what it holds. */
+function refreshLive(state, read) {
+  state.pending = true;
+  read().then((reading) => {
+    if (reading) state.reading = reading;
+    state.nextAt = Date.now() + (reading ? LIVE_EVERY_MS : LIVE_RETRY_MS);
+    state.pending = false;
   });
 }
+
+/**
+ * Codex only once its rollouts have logged limits: signed in with a ChatGPT plan, the only kind that
+ * has them. Copilot CLI once it has sessions: its newer versions log no quota to wait for.
+ */
+function refreshLiveLimits(now) {
+  if (!codexLive.pending && now >= codexLive.nextAt && cache.readings.codex) {
+    refreshLive(codexLive, () => readCodexLiveLimits({ version: VERSION }));
+  }
+  if (!copilotLive.pending && now >= copilotLive.nextAt && cache.sessions.some((s) => s.agent === "copilot")) {
+    refreshLive(copilotLive, () => readCopilotLiveQuota());
+  }
+}
+
+/** The fresher of a live reading and the one logged in the session files. */
+const fresher = (live, logged) => (live && live.tsMs > (logged?.tsMs ?? 0) ? live : logged);
 
 async function runParser() {
   if (parsing) {
@@ -475,19 +492,17 @@ async function handleApi(req, res) {
     return sendJson(res, 200, { name: "marey", version: VERSION, pid: process.pid });
   }
 
-  // Plan usage per provider: Claude Code from its status line, Codex live or from its sessions,
-  // Copilot CLI from its sessions.
+  // Plan usage per provider: Claude Code from its status line, Codex and Copilot CLI live or from
+  // their sessions.
   if (url === "/api/limits") {
     res.setHeader("cache-control", "no-store");
     cache.limits = mergeLimits(cache.limits, await readLimits());
     const now = Date.now();
-    refreshCodexLive(now);
-    const logged = cache.readings.codex;
-    const live = codexLive.reading;
+    refreshLiveLimits(now);
     return sendJson(res, 200, {
       claude: cache.limits,
-      codex: codexLimits(live && live.tsMs > (logged?.tsMs ?? 0) ? live : logged, now),
-      copilot: copilotLimits(cache.readings.copilot, now),
+      codex: codexLimits(fresher(codexLive.reading, cache.readings.codex), now),
+      copilot: copilotLimits(fresher(copilotLive.reading, cache.readings.copilot), now),
     });
   }
 

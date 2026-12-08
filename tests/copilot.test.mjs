@@ -146,9 +146,15 @@ test("copilot limits: a month's use, overage past the entitlement, none when unl
   assert.equal(limits.copilotLimits(q(), now).month.usedPct, 40);
   assert.equal(Math.round(limits.copilotLimits(q({ used: 330, remainingPct: 0 }), now).month.usedPct), 110);
   assert.equal(limits.copilotLimits(q({ used: null }), now).month.used, 120);
-  assert.equal(limits.copilotLimits(q({ resetsAt: now - 1 }), now).month.usedPct, 0);
+  // Reset since the reading: this month's use is unknown, not zero.
+  assert.equal(limits.copilotLimits(q({ resetsAt: now - 1 }), now), null);
   assert.equal(limits.copilotLimits(q({ unlimited: true }), now), null);
   assert.equal(limits.copilotLimits(null, now), null);
+  // A live reading carries its plan and says it is live; a logged one has neither.
+  const live = limits.copilotLimits(q({ plan: "business", live: true }), now);
+  assert.equal(live.plan, "business");
+  assert.equal(live.live, true);
+  assert.equal(limits.copilotLimits(q(), now).live, undefined);
 });
 
 test("credits stay unknown for sessions an older CLI logged without usage records", async () => {
