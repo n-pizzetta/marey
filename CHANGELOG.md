@@ -6,6 +6,10 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Now: Copilot CLI's monthly quota stayed at its last reading from before Copilot CLI 1.0.115, which stopped logging it in its session files, then fell to 0% at the next reset whatever was used since. Marey now asks Copilot CLI for it once a minute while the dashboard is open, through its headless server, with the reset date and the plan (the card says "live"). When it can't be asked and the quota has reset since the last reading, the month shows as not known rather than 0%.
+
 ### Planned
 
 - Front-end: split `SessionDetail.tsx` (66 KB → 4 sub-components per tab).

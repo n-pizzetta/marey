@@ -155,7 +155,7 @@ function resultText(data) {
  * The monthly quota from a quotaSnapshots object, or null when the plan has none. Still named
  * `premium_interactions`, it counts AI credits since GitHub's switch to them.
  */
-function quotaOf(snapshots, tsMs) {
+export function quotaOf(snapshots, tsMs) {
   const q = snapshots?.premium_interactions;
   if (!q || typeof q !== "object") return null;
   const resetsAt = Date.parse(q.resetDate ?? "");

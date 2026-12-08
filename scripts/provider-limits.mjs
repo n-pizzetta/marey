@@ -4,11 +4,12 @@
  * - Claude Code: the 5h and weekly windows its status line reports (limits.json, read and merged
  *   in parse-sessions.mjs).
  * - Codex: the same two windows, logged with every token count in its rollouts (codex.mjs).
- * - Copilot CLI: the monthly quota of AI credits, logged with every model call (copilot.mjs).
+ * - Copilot CLI: the monthly quota of AI credits, asked live (copilot-live-limits.mjs), and logged
+ *   with every model call by versions before 1.0.115 (copilot.mjs).
  *
  * The last two are per account: the freshest reading among all sessions wins. They are as fresh as
- * the last request made with that CLI on this machine (`capturedAt`), unless Codex's live reading
- * (codex-live-limits.mjs) is fresher.
+ * the last request made with that CLI on this machine (`capturedAt`), unless a live reading
+ * (codex-live-limits.mjs, copilot-live-limits.mjs) is fresher.
  */
 
 const FIVE_HOUR_MIN = 300;
@@ -47,19 +48,22 @@ export function codexLimits(best, now = Date.now()) {
 }
 
 /**
- * Copilot's quota of AI credits (`quota` from copilot.mjs) as a monthly window. Use past the
- * entitlement is overage: the % goes over 100. Null without a quota or on an unlimited plan.
+ * Copilot's quota of AI credits (`quota` from copilot.mjs, or a live one) as a monthly window. Use
+ * past the entitlement is overage: the % goes over 100. Null without a quota, on an unlimited plan,
+ * or when the quota has reset since the reading: this month's use is then unknown, not zero, since
+ * Copilot CLI 1.0.115 and later log no reading with their requests.
  */
 export function copilotLimits(q, now = Date.now()) {
   if (!q || q.unlimited || !q.entitlement) return null;
-  const reset = q.resetsAt !== null && q.resetsAt <= now;
-  const used = reset ? 0 : (q.used ?? (q.remainingPct !== null ? q.entitlement * (1 - q.remainingPct / 100) : 0));
+  if (q.resetsAt !== null && q.resetsAt <= now) return null;
+  const used = q.used ?? (q.remainingPct !== null ? q.entitlement * (1 - q.remainingPct / 100) : 0);
   return {
     capturedAt: q.tsMs ?? null,
-    plan: null,
+    plan: q.plan ?? null,
+    ...(q.live ? { live: true } : {}),
     month: {
       usedPct: (used / q.entitlement) * 100,
-      resetsAt: reset ? null : q.resetsAt,
+      resetsAt: q.resetsAt,
       used,
       entitlement: q.entitlement,
     },

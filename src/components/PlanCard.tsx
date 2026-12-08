@@ -72,7 +72,7 @@ function NotConnected({ provider }: { provider: PlanUsage["provider"] }) {
     return <p className="plan-hint">Run <code>/marey:limits</code> in Claude Code to see the % of your plan. The split below is of this window's use.</p>;
   }
   if (provider === "codex") return <p className="plan-hint">No limits in your Codex sessions yet: they come with its next request.</p>;
-  return <p className="plan-hint">No quota in your Copilot CLI sessions yet: it comes with its next request.</p>;
+  return <p className="plan-hint">Copilot CLI hasn't given this month's quota yet: Marey asks it every minute, and versions before 1.0.115 log it with each request.</p>;
 }
 
 interface MeterProps {
